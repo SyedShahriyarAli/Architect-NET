@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ArchitectNET.Analyzer/ArchitectNET.Analyzer.csproj" />
+    <Project Path="src/ArchitectNET.Data/ArchitectNET.Data.csproj" />
+    <Project Path="src/ArchitectNET.Web/ArchitectNET.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ArchitectNET.Analyzer.Tests/ArchitectNET.Analyzer.Tests.csproj" />
+  </Folder>
+</Solution>

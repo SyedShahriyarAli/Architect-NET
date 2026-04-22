@@ -1,0 +1,74 @@
+@page "/leaderboard"
+@rendermode InteractiveServer
+@inject IChallengeService ChallengeService
+@inject ISubmissionRepository SubmissionRepository
+
+<PageTitle>Leaderboard — Architect.NET</PageTitle>
+
+<div class="leaderboard-index">
+    <div class="leaderboard-index-hero">
+        <h1 class="leaderboard-index-title">🏆 Leaderboard</h1>
+        <p class="leaderboard-subtitle">Top architects across all challenges</p>
+    </div>
+
+    @if (_loading)
+    {
+        <div class="loading-state">Loading…</div>
+    }
+    else
+    {
+        <div class="lb-index-grid">
+            @foreach (var challenge in _challenges)
+            {
+                var entries = _topEntries.TryGetValue(challenge.Id, out var e) ? e : [];
+                <div class="lb-index-card">
+                    <div class="lb-index-card-header">
+                        <span class="lb-index-card-title">@challenge.Title</span>
+                        <span class="badge-diff @challenge.Difficulty.ToString().ToLower()">@challenge.Difficulty</span>
+                    </div>
+
+                    @if (entries.Count == 0)
+                    {
+                        <p class="lb-index-empty">No submissions yet</p>
+                    }
+                    else
+                    {
+                        <ol class="lb-index-list">
+                            @{int rank = 1;}
+                            @foreach (var entry in entries)
+                            {
+                                var medalClass = rank == 1 ? "medal-gold" : rank == 2 ? "medal-silver" : "medal-bronze";
+                                <li class="lb-index-entry">
+                                    <span class="lb-index-medal @medalClass">@(rank++)</span>
+                                    <span class="lb-index-player">@entry.Username</span>
+                                    <span class="lb-index-score">@entry.BestScore pts</span>
+                                </li>
+                            }
+                        </ol>
+                    }
+
+                    <a href="/leaderboard/@challenge.Id" class="lb-index-view-all">View full rankings →</a>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private IReadOnlyList<Challenge> _challenges = [];
+    private Dictionary<string, IReadOnlyList<LeaderboardEntry>> _topEntries = new();
+    private bool _loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _challenges = ChallengeService.GetAllChallenges();
+
+        foreach(var challenge in _challenges)
+        {
+            var entries = await SubmissionRepository.GetLeaderboardAsync(challenge.Id, top: 3);
+            _topEntries[challenge.Id] = entries;
+        }
+
+        _loading = false;
+    }
+}

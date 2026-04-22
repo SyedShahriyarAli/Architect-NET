@@ -1,0 +1,47 @@
+@* Rule-by-rule score breakdown panel *@
+@if (Report is not null)
+{
+    <div class="score-panel">
+        <div class="score-header">
+            <div class="score-total @ScoreClass">
+                <span class="score-number">@Report.TotalScore</span>
+                <span class="score-max">/ @Report.MaxScore</span>
+            </div>
+            <div class="score-pct">@ScorePct%</div>
+        </div>
+
+        <div class="score-bar-wrap">
+            <div class="score-bar" style="width: @ScorePct%"></div>
+        </div>
+
+        <div class="rules-list">
+            @foreach (var rule in Report.RuleResults)
+            {
+                <div class="rule-row @(rule.Passed ? "rule-pass" : "rule-fail")">
+                    <span class="rule-icon">@(rule.Passed ? "✓" : "✗")</span>
+                    <span class="rule-id">@rule.Rule.RuleId</span>
+                    <span class="rule-desc">@rule.Rule.Description</span>
+                    <span class="rule-pts @(rule.PointsAwarded >= 0 ? "pts-pos" : "pts-neg")">
+                        @(rule.PointsAwarded >= 0 ? "+" : "")@rule.PointsAwarded
+                    </span>
+                </div>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public ScoreReport? Report { get; set; }
+
+    private int ScorePct => Report is null || Report.MaxScore == 0
+        ? 0
+        : (int)Math.Round((double)Report.TotalScore / Report.MaxScore * 100);
+
+    private string ScoreClass => ScorePct switch
+    {
+        >= 80 => "score-excellent",
+        >= 60 => "score-good",
+        >= 40 => "score-average",
+        _ => "score-poor"
+    };
+}

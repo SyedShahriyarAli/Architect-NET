@@ -1,0 +1,189 @@
+@page "/challenge/{Id}"
+@rendermode InteractiveServer
+@inject IChallengeService ChallengeService
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>@(_challenge?.Title ?? "Challenge") — Architect.NET</PageTitle>
+
+@if (_challenge is null)
+{
+    <div class="not-found">
+        <h2>Challenge not found</h2>
+        <a href="/">← Back to challenges</a>
+    </div>
+}
+else
+{
+    <div class="challenge-layout @(_scoreReport is not null ? "has-score" : "")">
+
+        <!-- ── Left panel: briefing + score ───────────────────────── -->
+        <aside class="panel-left">
+            <a href="/" class="back-link">← All Challenges</a>
+
+            <div class="challenge-meta">
+                <span class="badge-diff @_challenge.Difficulty.ToString().ToLower()">@_challenge.Difficulty</span>
+                <span class="badge-cat">@_challenge.Category</span>
+            </div>
+            <h1 class="challenge-title">@_challenge.Title</h1>
+
+            <div class="briefing-body">
+                @((MarkupString)RenderMarkdown(_challenge.Briefing))
+            </div>
+        </aside>
+
+        <!-- ── Right panel: editor ────────────────────────────────── -->
+        <section class="panel-right">
+            <div class="editor-toolbar">
+                <span class="editor-label">C# Editor</span>
+                <div class="editor-actions">
+                    <button class="btn-reset" @onclick="ResetCode" disabled="@_isSubmitting"
+                            title="Reset to original code">↺ Reset</button>
+                    @if (_authenticatedUserId.HasValue)
+                    {
+                        <button class="btn-submit" @onclick="SubmitCode" disabled="@_isSubmitting">
+                            @if (_isSubmitting)
+                            {
+                                <span>Analyzing…</span>
+                            }
+                            else
+                            {
+                                <span>▶ Submit</span>
+                            }
+                        </button>
+                    }
+                    else
+                    {
+                        <a href="/login" class="btn-submit btn-submit-login" title="Sign in to submit your solution">
+                            🔒 Sign In to Submit
+                        </a>
+                    }
+                </div>
+            </div>
+
+            <StandaloneCodeEditor @ref="_editor" Id="architect-code-editor" CssClass="editor-container"
+                                  ConstructionOptions="BuildEditorOptions" />
+
+            @if (!string.IsNullOrEmpty(_error))
+            {
+                <div class="editor-error">@_error</div>
+            }
+        </section>
+
+        @if (_scoreReport is not null)
+        {
+            <aside class="panel-score">
+                <ScoreBreakdown Report="_scoreReport" />
+                <CurveballReveal IsVisible="_curveballUnlocked" RequirementText="@_challenge.Phase2Requirement" />
+            </aside>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public string Id { get; set; } = string.Empty;
+
+    private StandaloneCodeEditor _editor = null!;
+    private ArchitectNET.Analyzer.Models.Challenge? _challenge;
+    private ScoreReport? _scoreReport;
+    private bool _isSubmitting;
+    private bool _curveballUnlocked;
+    private string _error = string.Empty;
+    private int? _authenticatedUserId;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _challenge = ChallengeService.GetChallenge(Id);
+        _scoreReport = null;
+        _curveballUnlocked = false;
+        _error = string.Empty;
+
+        try
+        {
+            var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+            var userIdClaim = authState.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier);
+            _authenticatedUserId = userIdClaim is not null && int.TryParse(userIdClaim.Value, out var uid) ? uid : null;
+        }
+        catch (OperationCanceledException) { /* navigated away */ }
+    }
+
+    private StandaloneEditorConstructionOptions BuildEditorOptions(StandaloneCodeEditor editor)
+    {
+        return new StandaloneEditorConstructionOptions
+        {
+            Language = "csharp",
+            Theme = "vs-dark",
+            Value = _challenge?.InitialCode ?? string.Empty,
+            AutomaticLayout = true,
+            Minimap = new EditorMinimapOptions { Enabled = false },
+            FontSize = 14,
+            ScrollBeyondLastLine = false,
+            WordWrap = "on",
+            TabSize = 4,
+            InsertSpaces = true
+        };
+    }
+
+    private async Task SubmitCode()
+    {
+        if (_challenge is null) return;
+
+        _isSubmitting = true;
+        _error = string.Empty;
+        StateHasChanged();
+
+        try
+        {
+            var code = await _editor.GetValue();
+
+            if (string.IsNullOrWhiteSpace(code))
+            {
+                _error = "The editor is empty. Write some code first!";
+                return;
+            }
+
+            _scoreReport = ChallengeService.Score(_challenge.Id, code);
+            _curveballUnlocked = _scoreReport.MaxScore > 0
+                && _scoreReport.TotalScore >= _scoreReport.MaxScore * 0.6;
+
+            if (_authenticatedUserId.HasValue)
+            {
+                try { await ChallengeService.SaveSubmissionAsync(_challenge.Id, _authenticatedUserId.Value, _scoreReport); }
+                catch (Exception) { /* non-fatal: score is shown even if persistence fails */ }
+            }
+        }
+        catch (Exception ex)
+        {
+            _error = $"Scoring failed: {ex.Message}";
+        }
+        finally
+        {
+            _isSubmitting = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task ResetCode()
+    {
+        if (_challenge is null) return;
+        await _editor.SetValue(_challenge.InitialCode);
+        _scoreReport = null;
+        _curveballUnlocked = false;
+        _error = string.Empty;
+    }
+
+    // Minimal markdown renderer (headings, bold, inline code, code blocks, line breaks)
+    private static string RenderMarkdown(string md)
+    {
+        md = System.Text.RegularExpressions.Regex.Replace(
+            md, @"```[\w]*\n?([\s\S]*?)```",
+            m => $"<pre><code>{System.Net.WebUtility.HtmlEncode(m.Groups[1].Value.Trim())}</code></pre>");
+        md = System.Text.RegularExpressions.Regex.Replace(md, @"^## (.+)$", "<h4>$1</h4>",
+            System.Text.RegularExpressions.RegexOptions.Multiline);
+        md = System.Text.RegularExpressions.Regex.Replace(md, @"^# (.+)$", "<h3>$1</h3>",
+            System.Text.RegularExpressions.RegexOptions.Multiline);
+        md = System.Text.RegularExpressions.Regex.Replace(md, @"\*\*(.+?)\*\*", "<strong>$1</strong>");
+        md = System.Text.RegularExpressions.Regex.Replace(md, @"`([^`]+)`", "<code>$1</code>");
+        md = string.Join("", md.Split("\n\n").Select(p => $"<p>{p.Replace("\n", "<br/>")}</p>"));
+        return md;
+    }
+}

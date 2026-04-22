@@ -1,0 +1,54 @@
+@* Animated curveball reveal panel *@
+@if (IsVisible)
+{
+    <div class="curveball-panel @(_revealed ? "curveball-revealed" : "")">
+        <div class="curveball-header" @onclick="Reveal">
+            <span class="curveball-icon">🚨</span>
+            <span>CURVEBALL UNLOCKED</span>
+            @if (!_revealed)
+            {
+                <span class="curveball-hint">← click to reveal</span>
+            }
+        </div>
+
+        @if (_revealed && !string.IsNullOrWhiteSpace(RequirementText))
+        {
+            <div class="curveball-body">
+                @((MarkupString)FormatMarkdown(RequirementText))
+            </div>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public bool IsVisible { get; set; }
+    [Parameter] public string? RequirementText { get; set; }
+
+    private bool _revealed;
+
+    protected override void OnParametersSet()
+    {
+        _revealed = IsVisible;
+    }
+
+    private void Reveal() => _revealed = !_revealed;
+
+    // Minimal markdown-to-HTML: bold, inline code, code blocks, headings
+    private static string FormatMarkdown(string md)
+    {
+        // code blocks
+        md = System.Text.RegularExpressions.Regex.Replace(
+            md, @"```[\w]*\n?([\s\S]*?)```",
+            m => $"<pre><code>{System.Net.WebUtility.HtmlEncode(m.Groups[1].Value.Trim())}</code></pre>");
+        // headings
+        md = System.Text.RegularExpressions.Regex.Replace(md, @"^## (.+)$", "<h4>$1</h4>", System.Text.RegularExpressions.RegexOptions.Multiline);
+        md = System.Text.RegularExpressions.Regex.Replace(md, @"^# (.+)$", "<h3>$1</h3>", System.Text.RegularExpressions.RegexOptions.Multiline);
+        // bold
+        md = System.Text.RegularExpressions.Regex.Replace(md, @"\*\*(.+?)\*\*", "<strong>$1</strong>");
+        // inline code
+        md = System.Text.RegularExpressions.Regex.Replace(md, @"`([^`]+)`", "<code>$1</code>");
+        // line breaks to paragraphs
+        md = string.Join("", md.Split("\n\n").Select(p => $"<p>{p.Replace("\n", "<br/>")}</p>"));
+        return md;
+    }
+}

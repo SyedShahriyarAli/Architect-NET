@@ -1,0 +1,91 @@
+﻿@page "/"
+@rendermode InteractiveServer
+@inject IChallengeService ChallengeService
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>Architect.NET — Learn Architecture Through Code</PageTitle>
+
+<div class="home-hero">
+    <h1 class="hero-title">Architect<span class="hero-dot">.NET</span></h1>
+    <p class="hero-subtitle">Master software architecture by refactoring real C# challenges. Scored by Roslyn AST analysis.</p>
+</div>
+
+@foreach (var group in _grouped)
+{
+    <div class="category-section">
+        <h2 class="category-heading">@group.Key</h2>
+        <div class="challenges-grid">
+            @foreach (var challenge in group.Value)
+            {
+                var locked = IsLocked(challenge);
+                <div class="challenge-card-wrapper @(locked ? "locked" : "")">
+                    @if (locked)
+                    {
+                        <div class="challenge-card locked-card">
+                            <div class="lock-icon">🔒</div>
+                            <div class="card-category">@challenge.Category</div>
+                            <h2 class="card-title">@challenge.Title</h2>
+                            <p class="card-unlock-hint">Complete all SOLID challenges to unlock</p>
+                        </div>
+                    }
+                    else
+                    {
+                        <a href="/challenge/@challenge.Id" class="challenge-card">
+                            <div class="card-badge @challenge.Difficulty.ToString().ToLower()">@challenge.Difficulty</div>
+                            <div class="card-category">@challenge.Category</div>
+                            <h2 class="card-title">@challenge.Title</h2>
+                            <p class="card-rules">@challenge.ScoringRules.Count rules · @challenge.ScoringRules.Sum(r => Math.Max(0, r.PointValue)) pts max</p>
+                            <div class="card-footer">
+                                @if (_completedIds.Contains(challenge.Id))
+                                {
+                                    <span class="card-completed">✓ Completed</span>
+                                }
+                                <div class="card-links">
+                                    <span class="card-arrow">→</span>
+                                    <a href="/leaderboard/@challenge.Id" class="card-leaderboard" @onclick:stopPropagation>🏆</a>
+                                </div>
+                            </div>
+                        </a>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    private IReadOnlyList<ArchitectNET.Analyzer.Models.Challenge> _challenges = [];
+    private IReadOnlyList<string> _completedIds = [];
+    private Dictionary<string, List<ArchitectNET.Analyzer.Models.Challenge>> _grouped = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        _challenges = ChallengeService.GetAllChallenges();
+        _grouped = _challenges
+            .GroupBy(c => c.Category.ToString())
+            .ToDictionary(g => g.Key, g => g.ToList());
+
+        try
+        {
+            var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+            var userIdClaim = authState.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier);
+            if (userIdClaim is not null && int.TryParse(userIdClaim.Value, out var uid))
+                _completedIds = await ChallengeService.GetCompletedChallengeIdsAsync(uid);
+        }
+        catch (Exception) { /* DB not ready yet — show challenges without completion state */ }
+    }
+
+    private bool IsLocked(ArchitectNET.Analyzer.Models.Challenge challenge)
+    {
+        // Creational, Structural, Behavioral unlock only after all SOLID challenges are completed
+        if (challenge.Category == ArchitectNET.Analyzer.Models.ChallengeCategory.SOLID)
+            return false;
+
+        var solidChallenges = _challenges
+            .Where(c => c.Category == ArchitectNET.Analyzer.Models.ChallengeCategory.SOLID)
+            .Select(c => c.Id);
+
+        return !solidChallenges.All(id => _completedIds.Contains(id));
+    }
+}
+

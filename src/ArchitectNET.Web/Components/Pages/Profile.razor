@@ -1,0 +1,136 @@
+@page "/profile"
+@rendermode InteractiveServer
+@inject AuthenticationStateProvider AuthStateProvider
+@inject IChallengeService ChallengeService
+@inject ISubmissionRepository SubmissionRepository
+@inject NavigationManager Navigation
+@using ArchitectNET.Data.Entities
+
+<PageTitle>Profile — Architect.NET</PageTitle>
+
+@if (_loading)
+{
+    <div class="loading-state" style="margin-top:4rem">Loading…</div>
+}
+else
+{
+    <div class="profile-page">
+        <div class="profile-header">
+            <div class="profile-avatar">@(_username?[0].ToString().ToUpper() ?? "?")</div>
+            <div class="profile-info">
+                <h1 class="profile-name">@_username</h1>
+                <p class="profile-meta">
+                    <span class="profile-stat">@_totalSubmissions submissions</span>
+                    <span class="profile-stat-sep">·</span>
+                    <span class="profile-stat">@_completedCount / @_totalChallenges challenges completed</span>
+                </p>
+            </div>
+        </div>
+
+        @if (_grouped.Count == 0)
+        {
+            <div class="profile-empty">
+                <p>No submissions yet.</p>
+                <a href="/" class="btn-auth">Start a Challenge →</a>
+            </div>
+        }
+        else
+        {
+            <div class="profile-challenges">
+                @foreach (var group in _grouped)
+                {
+                    var challenge = ChallengeService.GetChallenge(group.Key);
+                    var best = group.Value.OrderByDescending(s => s.TotalScore).First();
+                    var pct = best.MaxScore > 0 ? best.TotalScore * 100 / best.MaxScore : 0;
+                    var completed = pct >= 60;
+
+                    <div class="profile-challenge-card">
+                        <div class="profile-card-header">
+                            <div>
+                                <span class="profile-card-title">@(challenge?.Title ?? group.Key)</span>
+                                @if (completed)
+                                {
+                                    <span class="profile-badge-done">✓ Completed</span>
+                                }
+                            </div>
+                            <a href="/challenge/@group.Key" class="profile-card-link">Retry →</a>
+                        </div>
+
+                        <div class="profile-best-score">
+                            <span class="profile-score-label">Best score</span>
+                            <span class="profile-score-value">@best.TotalScore / @best.MaxScore</span>
+                            <span class="profile-score-pct @(pct >= 60 ? "pct-pass" : "pct-fail")">@pct%</span>
+                        </div>
+
+                        <div class="profile-history">
+                            @foreach (var sub in group.Value.Take(5))
+                            {
+                                var subPct = sub.MaxScore > 0 ? sub.TotalScore * 100 / sub.MaxScore : 0;
+                                <div class="profile-history-row">
+                                    <span class="history-date">@sub.SubmittedAt.ToString("MMM d, HH:mm")</span>
+                                    <div class="history-bar-wrap">
+                                        <div class="history-bar" style="width:@(Math.Min(subPct, 100))%"></div>
+                                    </div>
+                                    <span class="history-score">@sub.TotalScore pts</span>
+                                </div>
+                            }
+                        </div>
+
+                        <div class="profile-card-footer">
+                            <span class="profile-attempts">@group.Value.Count attempt@(group.Value.Count == 1 ? "" : "s")</span>
+                            <a href="/leaderboard/@group.Key" class="profile-lb-link">🏆 Leaderboard</a>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private bool _loading = true;
+    private string? _username;
+    private int? _userId;
+    private int _totalSubmissions;
+    private int _completedCount;
+    private int _totalChallenges;
+    private Dictionary<string, List<SubmissionEntity>> _grouped = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+
+        if (authState.User.Identity?.IsAuthenticated != true)
+        {
+            Navigation.NavigateTo("/login", forceLoad: true);
+            return;
+        }
+
+        _username = authState.User.Identity?.Name;
+        var userIdClaim = authState.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier);
+        if (userIdClaim is null || !int.TryParse(userIdClaim.Value, out var uid))
+        {
+            Navigation.NavigateTo("/login", forceLoad: true);
+            return;
+        }
+        _userId = uid;
+
+        try
+        {
+            var submissions = await SubmissionRepository.GetByUserAsync(uid);
+            _grouped = submissions
+                .GroupBy(s => s.ChallengeId)
+                .ToDictionary(g => g.Key, g => g.OrderByDescending(s => s.SubmittedAt).ToList());
+
+            _totalSubmissions = submissions.Count;
+            _totalChallenges = ChallengeService.GetAllChallenges().Count;
+            _completedCount = _grouped
+                .Count(g => g.Value.Any(s => s.MaxScore > 0 && s.TotalScore * 100 / s.MaxScore >= 60));
+        }
+        catch (Exception) { /* non-fatal — show empty state */ }
+        finally
+        {
+            _loading = false;
+        }
+    }
+}

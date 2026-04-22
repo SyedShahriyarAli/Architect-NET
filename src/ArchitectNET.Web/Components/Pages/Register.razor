@@ -1,0 +1,50 @@
+@page "/register"
+
+<PageTitle>Register — Architect.NET</PageTitle>
+
+<div class="auth-page">
+    <div class="auth-card">
+        <a href="/" class="auth-back">← Back</a>
+        <h1 class="auth-title">Create Account</h1>
+
+        @if (!string.IsNullOrEmpty(_error))
+        {
+            <div class="auth-error">@_error</div>
+        }
+
+        <form method="post" action="/account/register" class="auth-form">
+            <div class="form-field">
+                <label for="username">Username</label>
+                <input id="username" name="username" type="text" autocomplete="username"
+                       required minlength="3" maxlength="64" placeholder="your_username" />
+            </div>
+
+            <div class="form-field">
+                <label for="email">Email</label>
+                <input id="email" name="email" type="email" autocomplete="email"
+                       required placeholder="you@example.com" />
+            </div>
+
+            <div class="form-field">
+                <label for="password">Password</label>
+                <input id="password" name="password" type="password" autocomplete="new-password"
+                       required minlength="8" placeholder="••••••••" />
+            </div>
+
+            <button type="submit" class="btn-auth">Create Account</button>
+        </form>
+
+        <p class="auth-switch">Already have an account? <a href="/login">Sign in</a></p>
+    </div>
+</div>
+
+@code {
+    [SupplyParameterFromQuery] public string? Error { get; set; }
+
+    private string _error = string.Empty;
+
+    protected override void OnParametersSet()
+    {
+        _error = Error ?? string.Empty;
+    }
+}

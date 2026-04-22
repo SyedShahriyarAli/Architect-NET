@@ -1,0 +1,98 @@
+@page "/leaderboard/{ChallengeId}"
+@rendermode InteractiveServer
+@inject IChallengeService ChallengeService
+@inject ISubmissionRepository SubmissionRepository
+
+<PageTitle>Leaderboard — Architect.NET</PageTitle>
+
+<div class="leaderboard-page">
+    <a href="/" class="back-link">← All Challenges</a>
+
+    @if (_challenge is not null)
+    {
+        <div class="leaderboard-header">
+            <h1 class="leaderboard-title">@_challenge.Title</h1>
+            <p class="leaderboard-subtitle">Top scores — best submission per player</p>
+        </div>
+    }
+
+    @if (_loading)
+    {
+        <div class="loading-state">Loading…</div>
+    }
+    else if (!string.IsNullOrEmpty(_error))
+    {
+        <div class="leaderboard-empty"><p>Could not load leaderboard: @_error</p></div>
+    }
+    else if (_entries.Count == 0)
+    {
+        <div class="leaderboard-empty">
+            <p>No submissions yet. Be the first to complete this challenge!</p>
+            @if (_challenge is not null)
+            {
+                <a href="/challenge/@_challenge.Id" class="btn-auth">Start Challenge →</a>
+            }
+        </div>
+    }
+    else
+    {
+        <table class="leaderboard-table">
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>Player</th>
+                    <th style="text-align:right">Score</th>
+                    <th style="text-align:right">%</th>
+                    <th style="text-align:right">Date</th>
+                </tr>
+            </thead>
+            <tbody>
+                @{int rank = 1;}
+                @foreach (var entry in _entries)
+                {
+                    var rowClass = rank == 1 ? "leaderboard-row rank-gold"
+                                 : rank == 2 ? "leaderboard-row rank-silver"
+                                 : rank == 3 ? "leaderboard-row rank-bronze"
+                                 : "leaderboard-row";
+                    <tr class="@rowClass">
+                        <td><span class="rank-num">@(rank++)</span></td>
+                        <td class="lb-username">@entry.Username</td>
+                        <td class="lb-score">@entry.BestScore / @entry.MaxScore</td>
+                        <td class="lb-pct">@(entry.MaxScore > 0 ? $"{entry.BestScore * 100 / entry.MaxScore}%" : "—")</td>
+                        <td class="lb-date">@entry.AchievedAt.ToString("MMM d, yyyy")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</div>
+
+@code {
+    [Parameter] public string ChallengeId { get; set; } = string.Empty;
+
+    private ArchitectNET.Analyzer.Models.Challenge? _challenge;
+    private IReadOnlyList<ArchitectNET.Data.Repositories.LeaderboardEntry> _entries = [];
+    private bool _loading = true;
+    private string _error = string.Empty;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _loading = true;
+        _error = string.Empty;
+        _challenge = ChallengeService.GetChallenge(ChallengeId);
+
+        try
+        {
+            _entries = await SubmissionRepository.GetLeaderboardAsync(ChallengeId, top: 20);
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+            _entries = [];
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+}
