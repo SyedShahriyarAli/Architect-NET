@@ -118,7 +118,7 @@ Edit `src/ArchitectNET.Web/appsettings.json`:
 ```json
 {
   "ConnectionStrings": {
-    "Default": "Server=.;Database=ArchitectNET;User ID=sa;Password=yourpassword;TrustServerCertificate=True"
+    "Default": "Server=<YOUR_SERVER_NAME>;Database=ArchitectNET;User ID=<YOUR_USER_ID>;Password=<YOUR_PASSWORD>;TrustServerCertificate=True;"
   }
 }
 ```
